@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="theme-color" content="#02060d">
+<title>J.A.R.V.I.S.</title>
+<style>
+:root { --bg:#02060d; --fg:#d6f1ff; --dim:#6f9bb5; --cyan:#1fb6ff; --line:rgba(31,182,255,.3); --err:#ff8f8f; }
+* { box-sizing:border-box; margin:0; }
+html, body { height:100%; }
+body { background:var(--bg); color:var(--fg); font:16px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; overflow:hidden; }
+main { height:100%; display:flex; flex-direction:column; gap:10px; padding:max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); max-width:640px; margin:0 auto; }
+header { display:flex; justify-content:space-between; align-items:center; }
+h1 { font-size:.8rem; font-weight:400; letter-spacing:.55em; color:var(--cyan); }
+button, input, select { font:inherit; color:inherit; background:rgba(31,182,255,.08); border:1px solid var(--line); border-radius:10px; padding:10px 14px; }
+button { cursor:pointer; }
+button:focus-visible, input:focus, select:focus { outline:none; border-color:var(--cyan); box-shadow:0 0 12px var(--line); }
+.small { padding:6px 12px; font-size:.85rem; color:var(--dim); }
+.stage { position:relative; flex:0 0 auto; width:min(78vw, 36vh, 340px); aspect-ratio:1; margin:0 auto; }
+.stage img { width:100%; height:100%; display:block; mix-blend-mode:screen; animation:breathe 5s ease-in-out infinite; }
+.stage::after { content:""; position:absolute; inset:15%; border-radius:50%; border:1px dashed var(--cyan); opacity:0; transition:opacity .4s; animation:spin 6s linear infinite; }
+body[data-state="hoert"] .stage img { animation-duration:1.2s; }
+body[data-state="denkt"] .stage::after { opacity:.7; }
+body[data-state="spricht"] .stage img { animation:talk .55s ease-in-out infinite; }
+@keyframes breathe { 50% { transform:scale(1.025); filter:brightness(1.2); } }
+@keyframes talk { 50% { transform:scale(1.045); filter:brightness(1.45) saturate(1.2); } }
+@keyframes spin { to { transform:rotate(360deg); } }
+#status { text-align:center; font-size:.75rem; letter-spacing:.4em; text-transform:uppercase; color:var(--cyan); min-height:1.2em; }
+#log { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:4px 0; }
+.msg { max-width:88%; padding:9px 13px; border-radius:12px; overflow-wrap:anywhere; white-space:pre-wrap; }
+.ich { align-self:flex-end; background:rgba(31,182,255,.16); }
+.jarvis { align-self:flex-start; border:1px solid var(--line); }
+.fehler { align-self:stretch; max-width:100%; border:1px solid var(--err); color:var(--err); }
+form { display:flex; gap:8px; }
+input[type=text], input[type=password] { flex:1; min-width:0; font-size:16px; }
+#mic { width:48px; padding:0; font-size:1.2rem; flex:0 0 auto; }
+#mic[data-on="1"] { background:var(--cyan); color:#02131f; }
+#settings { position:fixed; inset:0; background:var(--bg); z-index:5; overflow-y:auto; padding:max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+#settings > div { max-width:520px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
+#settings label { display:flex; flex-direction:column; gap:4px; font-size:.85rem; color:var(--dim); }
+#settings p { font-size:.85rem; color:var(--dim); }
+.row { display:flex; gap:8px; }
+.row > * { flex:1; }
+@media (prefers-reduced-motion:reduce) { .stage img, .stage::after { animation:none; } }
+</style>
+</head>
+<body data-state="bereit">
+<main>
+  <header><h1>J.A.R.V.I.S.</h1><button id="gear" type="button" class="small">Einstellungen</button></header>
+  <div class="stage"><img src="jarvis.jpg" alt="Jarvis"></div>
+  <p id="status" role="status">Bereit</p>
+  <div id="log" aria-live="polite"></div>
+  <form id="form">
+    <button id="mic" type="button" aria-label="Sprechen">🎙</button>
+    <input id="input" type="text" autocomplete="off" enterkeyhint="send" placeholder="Nachricht an Jarvis …">
+    <button type="submit">Senden</button>
+  </form>
+</main>
+
+<section id="settings" hidden>
+  <div>
+    <h1>Einstellungen</h1>
+    <p>Die Schlüssel bleiben nur in diesem Browser auf deinem Gerät. Sie gehen nur an xAI und an den Stimm-Dienst.</p>
+    <label>xAI API-Key (Grok)<input id="s-xai" type="password" autocomplete="off" autocapitalize="off"></label>
+    <label>Grok-Modell<input id="s-model" type="text" autocapitalize="off" placeholder="grok-4.7"></label>
+    <label>Stimme von<select id="s-provider"><option value="elevenlabs">ElevenLabs</option><option value="fishaudio">Fish Audio</option></select></label>
+    <label>ElevenLabs API-Key<input id="s-el-key" type="password" autocomplete="off" autocapitalize="off"></label>
+    <label>ElevenLabs Voice-ID<input id="s-el-voice" type="text" autocapitalize="off"></label>
+    <label>Fish Audio API-Key<input id="s-fi-key" type="password" autocomplete="off" autocapitalize="off"></label>
+    <label>Fish Audio Voice-ID<input id="s-fi-voice" type="text" autocapitalize="off"></label>
+    <label>Anrede<input id="s-title" type="text" placeholder="Sir"></label>
+    <div class="row"><button id="s-save" type="button">Speichern</button><button id="s-clear" type="button">Schlüssel löschen</button></div>
+  </div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const FIELDS = { xai:"s-xai", model:"s-model", provider:"s-provider", elKey:"s-el-key", elVoice:"s-el-voice", fiKey:"s-fi-key", fiVoice:"s-fi-voice", title:"s-title" };
+let cfg = {};
+try { cfg = JSON.parse(localStorage.getItem("jarvis") || "{}"); } catch (e) {}
+function saveCfg() { try { localStorage.setItem("jarvis", JSON.stringify(cfg)); } catch (e) {} }
+
+const SYSTEM = "Du bist J.A.R.V.I.S., ein persönlicher Assistent im Stil eines britischen Butlers: höflich, ruhig, souverän, hilfsbereit und leicht ironisch. Antworte auf Deutsch, kurz und gut sprechbar, meist in ein bis drei Sätzen, ausführlich nur auf Wunsch. Kein Markdown, keine Emojis, keine Listen, denn alles wird vorgelesen. Trockener Humor in kleinen Dosen, nie verletzend, bei ernsten Themen keine Ironie. Erfinde nichts und sag offen, wenn du etwas nicht weißt. Du hast keinen Zugriff auf Geräte, Kalender oder Internet und behauptest auch nichts anderes.";
+const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const player = new Audio();
+const labels = { bereit:"Bereit", hoert:"Hört zu", denkt:"Denkt nach", spricht:"Spricht" };
+let history = [], recognition = null, busy = false, turn = 0, unlocked = false;
+
+function setState(s) { document.body.dataset.state = s; $("status").textContent = labels[s]; }
+function add(kind, text) {
+  const d = document.createElement("div");
+  d.className = "msg " + kind; d.textContent = text;
+  $("log").append(d); $("log").scrollTop = $("log").scrollHeight;
+}
+function unlock() { if (unlocked) return; unlocked = true; player.src = SILENT; player.play().catch(() => {}); }
+function niceError(e) {
+  if (e instanceof TypeError) return "Keine Verbindung zum Dienst. Prüfe das Internet. Wenn es bleibt, blockiert der Dienst den Zugriff direkt aus dem Browser.";
+  return e.message;
+}
+
+async function ask(text) {
+  if (!cfg.xai) throw new Error("Es fehlt der xAI API-Key. Öffne die Einstellungen.");
+  const body = {
+    model: cfg.model || "grok-4.7",
+    input: [{ role:"system", content: SYSTEM + " Sprich den Nutzer mit '" + (cfg.title || "Sir") + "' an, aber nicht in jedem Satz." }, ...history.slice(-20), { role:"user", content:text }],
+    store: false,
+  };
+  const res = await fetch("https://api.x.ai/v1/responses", { method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + cfg.xai }, body:JSON.stringify(body) });
+  if (!res.ok) throw new Error("Grok meldet Fehler " + res.status + ": " + (await res.text()).slice(0, 200));
+  const data = await res.json();
+  const reply = (data.output || []).filter((i) => i.type === "message").flatMap((i) => i.content || []).filter((c) => c.type === "output_text").map((c) => c.text).join("").trim();
+  if (!reply) throw new Error("Grok hat keine Antwort geliefert.");
+  history.push({ role:"user", content:text }, { role:"assistant", content:reply });
+  history = history.slice(-20);
+  return reply;
+}
+
+async function speak(text) {
+  let res;
+  if (cfg.provider === "fishaudio") {
+    if (!cfg.fiKey || !cfg.fiVoice) throw new Error("Es fehlen Fish-Audio-Key oder Voice-ID.");
+    res = await fetch("https://api.fish.audio/v1/tts", { method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + cfg.fiKey, model:"s2.1-pro" }, body:JSON.stringify({ text, reference_id:cfg.fiVoice, format:"mp3" }) });
+  } else {
+    if (!cfg.elKey || !cfg.elVoice) throw new Error("Es fehlen ElevenLabs-Key oder Voice-ID.");
+    res = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(cfg.elVoice) + "?output_format=mp3_44100_128", { method:"POST", headers:{ "Content-Type":"application/json", "xi-api-key":cfg.elKey }, body:JSON.stringify({ text, model_id:"eleven_flash_v2_5" }) });
+  }
+  if (!res.ok) throw new Error("Stimme meldet Fehler " + res.status + ": " + (await res.text()).slice(0, 200));
+  return res.blob();
+}
+
+function stopAll() {
+  turn++;
+  player.pause();
+  if (recognition) { recognition.onend = null; recognition.abort(); recognition = null; }
+  $("mic").dataset.on = "";
+  setState("bereit");
+}
+
+async function send(text) {
+  text = (text || "").trim();
+  if (busy || !text) return;
+  stopAll();
+  const my = turn;
+  busy = true;
+  add("ich", text);
+  setState("denkt");
+  try {
+    const reply = await ask(text);
+    add("jarvis", reply);
+    if (my !== turn) return;
+    try {
+      const blob = await speak(reply);
+      if (my !== turn) return;
+      const old = player.src;
+      player.src = URL.createObjectURL(blob);
+      if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+      setState("spricht");
+      await player.play();
+    } catch (e) {
+      add("fehler", "Stimme: " + niceError(e));
+      setState("bereit");
+    }
+  } catch (e) {
+    add("fehler", niceError(e));
+    setState("bereit");
+  } finally { busy = false; }
+}
+
+player.onended = () => setState("bereit");
+
+$("form").onsubmit = (e) => { e.preventDefault(); unlock(); const t = $("input").value; $("input").value = ""; send(t); };
+
+$("mic").onclick = () => {
+  unlock();
+  if (recognition || document.body.dataset.state === "spricht") return stopAll();
+  if (busy) return;
+  if (!Recognition) return add("fehler", "Dieser Browser hat keine Spracherkennung. Tippe ins Textfeld und nutze das Mikrofon auf der iPhone-Tastatur.");
+  recognition = new Recognition();
+  recognition.lang = "de-DE";
+  recognition.interimResults = true;
+  let heard = "";
+  recognition.onresult = (e) => { heard = Array.from(e.results, (r) => r[0].transcript).join(""); $("input").value = heard; };
+  recognition.onerror = (e) => add("fehler", "Mikrofon: " + e.error + ". Erlaube das Mikrofon für diese Seite oder nutze die Diktierfunktion der Tastatur.");
+  recognition.onend = () => { recognition = null; $("mic").dataset.on = ""; $("input").value = ""; setState("bereit"); send(heard); };
+  try { recognition.start(); } catch (e) { recognition = null; return; }
+  $("mic").dataset.on = "1";
+  setState("hoert");
+};
+
+function openSettings() {
+  for (const [k, id] of Object.entries(FIELDS)) $(id).value = cfg[k] || (k === "provider" ? "elevenlabs" : "");
+  $("settings").hidden = false;
+}
+$("gear").onclick = openSettings;
+$("s-save").onclick = () => {
+  for (const [k, id] of Object.entries(FIELDS)) cfg[k] = $(id).value.trim();
+  saveCfg(); $("settings").hidden = true;
+};
+$("s-clear").onclick = () => {
+  cfg = {}; saveCfg();
+  for (const id of Object.values(FIELDS)) $(id).value = id === "s-provider" ? "elevenlabs" : "";
+};
+
+add("jarvis", "Guten Abend. Alle Systeme sind bereit. Wie kann ich helfen?");
+if (!cfg.xai) openSettings();
+
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
